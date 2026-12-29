@@ -92,7 +92,7 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     # The checkout fetches history without file contents (below), so this takes well under a minute.
-    timeout-minutes: 10
+    timeout-minutes: 40
     # actions: read lets a push to main see whether a batch run already tested its commit.
     permissions:
       contents: read

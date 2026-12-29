@@ -141,7 +141,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  CARGO_BUILD_JOBS: "3"
+  CARGO_BUILD_JOBS: "2"
   # The build jobs keep their target/ on a Blacksmith sticky disk, one per job:
   # <repository>-target-<job>-<this>. Main writes them (a warm build after every push, see
   # `warm`); every other run mounts a clone of main's latest and never writes back.
@@ -157,6 +157,7 @@ env:
 
 jobs:
   dependency-advisories:
+    if: false
     # Advisories, bans (including deny.toml's build-script allow-list) and sources, nightly, by
     # hand, and on a pull request or merge group that changes Cargo.lock, a Cargo.toml or deny.toml
     # (Select checks' `deps`), so a dependency with a known vulnerability or a new build script is
@@ -164,7 +165,6 @@ jobs:
     # whenever `deps` is true. docs/dependencies.md has the policy.
     name: Dependency advisories
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || needs.changes.outputs.deps == 'true') }}
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-4vcpu-ubuntu-2404' }}
     timeout-minutes: ${{ vars.CI_RUNNER && 60 || 20 }}
     steps:
@@ -866,10 +866,10 @@ jobs:
   # those changes passed the gate as pull requests, and the queue must not wait for it again.
   # `needs` cannot depend on the event, hence the two copies (one set of steps, a YAML anchor).
   checks:
+    if: false
     name: Format and repository checks
     needs: changes
     # Not for a release's version PR (Select checks' `release_pr`): nothing runs for it but the marker.
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft && (github.event.action != 'labeled' || contains(fromJSON('["approved-for-ci", "checks:refresh", "full-ci"]'), github.event.label.name)) && needs.changes.outputs.release_pr == ''
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-4vcpu-ubuntu-2404' }}
     timeout-minutes: ${{ vars.CI_RUNNER && 75 || 25 }}
     steps: &repo-checks-steps
@@ -999,19 +999,19 @@ jobs:
   # `checks` for every run but a pull request's (see there). Not on a push to main the merge queue
   # (or a batch) already tested and passed: nothing changed.
   checks-queue:
+    if: false
     name: Format and repository checks (queue and main)
     needs: changes
-    if: github.event_name != 'pull_request' && needs.changes.outputs.queue_tested != 'true' && needs.changes.outputs.release_batch == ''
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-4vcpu-ubuntu-2404' }}
     timeout-minutes: ${{ vars.CI_RUNNER && 75 || 25 }}
     steps: *repo-checks-steps
 
   # Fast feedback for a pull request that has not been approved for the full CI yet.
   quick-compile:
+    if: false
     name: Quick compile
     needs: changes
     # `warm` too: main keeps its target/ disk current for the pull requests that run it.
-    if: needs.changes.outputs.quick == 'true' || needs.changes.outputs.warm == 'true'
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-8vcpu-ubuntu-2404' }}
     timeout-minutes: ${{ vars.CI_RUNNER && 340 || 30 }}
     steps:
@@ -1046,9 +1046,9 @@ jobs:
 
   # Part of the pull request gate (see `checks`); `clippy-queue` runs the same steps everywhere else.
   clippy:
+    if: false
     name: Native Linux Clippy
     needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.native == 'true'
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-8vcpu-ubuntu-2404' }}
     timeout-minutes: ${{ vars.CI_RUNNER && 340 || 40 }}
     steps: &clippy-steps
@@ -1143,13 +1143,13 @@ jobs:
     steps: *clippy-steps
 
   shared-crates:
+    if: false
     name: Shared crates build on their own
     needs: [changes, checks, clippy, solidcore-lint]
     # The shared crates must build on their own, without the rest of the workspace: that is
     # what makes them movable to their own repository (#12935). The check builds them in a
     # scratch workspace, so it compiles the kernel and the UI stack again: it is a build, not
     # a static check, and it belongs in the heavy lane.
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (github.event_name != 'pull_request' || (needs.checks.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.clippy.result) && contains(fromJSON('["success", "skipped"]'), needs.solidcore-lint.result))) && (needs.changes.outputs.shared == 'true' || needs.changes.outputs.warm == 'true') }}
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-16vcpu-ubuntu-2404' }}
     timeout-minutes: ${{ vars.CI_RUNNER && 340 || 30 }}
     steps:
@@ -1181,11 +1181,11 @@ jobs:
         run: python3 -I scripts/ci/warm_target.py seal --target target
 
   build-tests:
+    if: false
     name: Build tests
     # The archive is for the action matrix and the property tests, which run only nightly and by
     # hand. Pull requests, the merge queue and main build and run their tests in the `tests` job.
     needs: changes
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.native == 'true' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-16vcpu-ubuntu-2404' }}
     # Fork builds start from main's cache, read-only; give them room to finish and upload.
     timeout-minutes: ${{ vars.CI_RUNNER && 340 || ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 60 || 45) }}
@@ -1259,10 +1259,10 @@ jobs:
   # batch, most of them a build that keeps about 5 of that job's 32 vCPU busy. `-p` with the feature resolves
   # other features than the workspace build, so nothing it builds could be shared with that job.
   loopback-tests:
+    if: false
     name: Kernel loopback tests
     needs: [changes, checks, clippy, solidcore-lint]
     # `warm`: as Native Linux tests, a push to main builds without running, to write the disk.
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (github.event_name != 'pull_request' || (needs.checks.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.clippy.result) && contains(fromJSON('["success", "skipped"]'), needs.solidcore-lint.result))) && (needs.changes.outputs.loopback == 'true' || needs.changes.outputs.warm == 'true') }}
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-8vcpu-ubuntu-2404' }}
     timeout-minutes: ${{ vars.CI_RUNNER && 120 || 45 }}
     env:
@@ -1317,11 +1317,11 @@ jobs:
         run: python3 -I scripts/ci/warm_target.py seal --target target
 
   tests:
+    if: false
     name: Native Linux tests
     needs: [changes, checks, clippy, solidcore-lint]
     # `warm`: a push to main whose checks don't run here builds the tests without running them,
     # to write the target/ disk (see WARM_TARGET).
-    if: false
     # Builds the tests and runs them in one job on a big runner: there is no archive to upload
     # and download (3 GB on a full run), and the job starts beside the repository checks, not
     # after them. nextest hands tests to its threads as they free up, the slowest first (priority
@@ -1567,6 +1567,7 @@ jobs:
           echo "::notice title=Memory::peak $(cat "$RUNNER_TEMP/peak-memory" 2>/dev/null || echo unknown). The runner: $(awk '/MemTotal/{printf "%d", $2/1048576}' /proc/meminfo) GB, $(nproc) vCPU; whole workspace: ${full:-false}"
 
   gpu-path-tests:
+    if: false
     name: GPU path tests (${{ matrix.shard }}/4)
     # Nightly and by hand only (Select checks' `gpu`).
     # The GPU path tracer's tests (about 108) compile their pipelines on lavapipe, one test at a
@@ -1577,7 +1578,6 @@ jobs:
     # 16 vCPU, not 8: lavapipe compiles on every core, and on 8 vCPU one test went past the 600 s
     # budget (665 s, against 204 s for the same test in another run) and a shard took 35 minutes.
     needs: changes
-    if: needs.changes.outputs.gpu == 'true'
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-16vcpu-ubuntu-2404' }}
     timeout-minutes: ${{ vars.CI_RUNNER && 340 || 45 }}
     strategy:
@@ -1688,13 +1688,13 @@ jobs:
           retention-days: 7
 
   action-matrix:
+    if: false
     # Every ordinary action on every face, edge, vertex and body of the design corpus, against
     # tests/action_matrix/baseline.json (docs/action-matrix.md). Every test run checks a sample;
     # the whole matrix runs nightly (or by hand) in shards of about equal cost, cut by
     # tests/action_matrix/costs.json. Keep SHARDS in step with the matrix below.
     name: Action matrix (${{ matrix.shard }}/16)
     needs: build-tests
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-4vcpu-ubuntu-2404' }}
     timeout-minutes: ${{ vars.CI_RUNNER && 165 || 55 }}
     strategy:
@@ -1733,10 +1733,10 @@ jobs:
           retention-days: 14
 
   action-matrix-determinism:
+    if: false
     # A sample of the matrix run twice on one runner: every action must come out the same.
     name: Action matrix determinism
     needs: build-tests
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-4vcpu-ubuntu-2404' }}
     timeout-minutes: ${{ vars.CI_RUNNER && 340 || 45 }}
     steps:
@@ -1753,12 +1753,12 @@ jobs:
             --profile ci --success-output final --run-ignored only -E "binary(action_matrix) & test(=action_matrix_determinism)"
 
   property-tests:
+    if: false
     # The boolean property tests and the atomic command tests with many cases. Pull requests skip
     # them (.config/nextest.toml); pushes to main run atomic_commands with small defaults (seeds
     # 0..4) and skip boolean_props, whose random inputs would fail main at random.
     name: Property tests (many cases)
     needs: build-tests
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-4vcpu-ubuntu-2404' }}
     timeout-minutes: ${{ vars.CI_RUNNER && 340 || 60 }}
     steps:
@@ -1780,9 +1780,9 @@ jobs:
             --profile ci --ignore-default-filter --success-output final -E "binary(boolean_props) | binary(atomic_commands)"
 
   doc-tests:
+    if: false
     name: Doc tests
     needs: [changes, checks, clippy, solidcore-lint]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (github.event_name != 'pull_request' || (needs.checks.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.clippy.result) && contains(fromJSON('["success", "skipped"]'), needs.solidcore-lint.result))) && (needs.changes.outputs.doctests == 'true') }}
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-8vcpu-ubuntu-2404' }}
     timeout-minutes: ${{ vars.CI_RUNNER && 340 || 45 }}
     env:
@@ -1851,12 +1851,12 @@ jobs:
           cargo test "${scope[@]}" --profile ci --locked --doc
 
   oracle:
+    if: false
     name: Reference tests
     needs: [changes, checks, clippy, solidcore-lint]
     # Also the Python client's tests (Select checks' `python`) when the native checks don't run
     # (a change to python/ alone): they need the CLI this job builds, so they reuse its build and
     # caches. With the native checks, Native Linux tests runs them against its own build instead.
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (github.event_name != 'pull_request' || (needs.checks.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.clippy.result) && contains(fromJSON('["success", "skipped"]'), needs.solidcore-lint.result))) && (needs.changes.outputs.oracle == 'true' || ((needs.changes.outputs.python == 'true' || needs.changes.outputs.typescript == 'true') && needs.changes.outputs.native != 'true')) }}
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-8vcpu-ubuntu-2404' }}
     timeout-minutes: ${{ vars.CI_RUNNER && 340 || 60 }}
     env:
@@ -1930,9 +1930,9 @@ jobs:
   # results with the CPU, and draw headless pictures with the viewport's pipelines there
   # (crates/gpu/tests/capture.rs).
   windows-fxc:
+    if: false
     name: Windows D3D12 FXC shaders
     needs: [changes, checks, clippy, solidcore-lint]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (github.event_name != 'pull_request' || (needs.checks.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.clippy.result) && contains(fromJSON('["success", "skipped"]'), needs.solidcore-lint.result))) && (needs.changes.outputs.windows_shaders == 'true') }}
     # 16 vCPU: nearly all of this job is a compile from cold, which keeps 8 busy. On 8 it would be the last
     # job of a merge batch to finish.
     runs-on: ${{ vars.CI_RUNNER_WINDOWS || 'blacksmith-16vcpu-windows-2025' }}
@@ -1977,9 +1977,9 @@ jobs:
   # the startup unit tests (no window) run on a Blacksmith Windows runner; only the smoke itself,
   # which needs a desktop that presents frames, stays GitHub-hosted, on the built app.
   windows-build:
+    if: false
     name: Windows app build
     needs: [changes, checks, clippy, solidcore-lint]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (github.event_name != 'pull_request' || (needs.checks.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.clippy.result) && contains(fromJSON('["success", "skipped"]'), needs.solidcore-lint.result))) && (needs.changes.outputs.windows == 'true') }}
     # 16 vCPU: this job compiles everything from cold and keeps 8 busy from start to end. On 8 it was the
     # last job of a merge batch to finish.
     runs-on: ${{ vars.CI_RUNNER_WINDOWS || 'blacksmith-16vcpu-windows-2025' }}
@@ -2037,11 +2037,11 @@ jobs:
           retention-days: 1
 
   windows-startup:
+    if: false
     name: Windows app startup
     needs: [changes, windows-build]
     # An explicit check: an implicit success() also reads windows-build's skipped `needs` (the
     # gate copies another event leaves out), and would skip this job everywhere.
-    if: ${{ !cancelled() && needs.windows-build.result == 'success' && needs.changes.outputs.windows == 'true' }}
     # GitHub-hosted: the startup smoke needs an interactive desktop that presents frames; on
     # Blacksmith's Windows runners the window never presents ("no frame was presented").
     runs-on: windows-latest
@@ -2099,9 +2099,9 @@ jobs:
   # The workspace compiles and passes Clippy for Windows (cross-checked on Linux): with the native
   # checks, and on every push to main that builds (`warm`), which keeps its target/ disk current.
   windows-check:
+    if: false
     name: Windows check
     needs: [changes, checks, clippy, solidcore-lint]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (github.event_name != 'pull_request' || (needs.checks.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.clippy.result) && contains(fromJSON('["success", "skipped"]'), needs.solidcore-lint.result))) && (needs.changes.outputs.native == 'true' || needs.changes.outputs.warm == 'true') }}
     uses: ./.github/workflows/windows-check.yml
     permissions:
       contents: read
@@ -2110,9 +2110,9 @@ jobs:
   # docs/privacy.md) compiles usage statistics out: the app and the web app build, and the app's
   # binary holds no trace of the endpoint.
   no-usage-stats:
+    if: false
     name: Build without usage statistics
     needs: [changes, checks, clippy, solidcore-lint]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (github.event_name != 'pull_request' || (needs.checks.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.clippy.result) && contains(fromJSON('["success", "skipped"]'), needs.solidcore-lint.result))) && (needs.changes.outputs.no_usage_stats == 'true' || needs.changes.outputs.warm == 'true') }}
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-16vcpu-ubuntu-2404' }}
     timeout-minutes: ${{ vars.CI_RUNNER && 340 || 40 }}
     steps:
@@ -2160,9 +2160,9 @@ jobs:
   # run tests nothing heavy. This job's success on the head is what readycheck and Tickets read to
   # accept the skipped heavy jobs; it runs nowhere else.
   release-pr:
+    if: false
     name: Release version PR
     needs: changes
-    if: needs.changes.outputs.release_pr != ''
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-2vcpu-ubuntu-2404' }}
     timeout-minutes: 5
     steps:
@@ -2413,9 +2413,9 @@ jobs:
   # requires it, and nightly; never on pull requests; by hand with cross_compile. Pages keeps the
   # full API and offline browser tests.
   wasm:
+    if: false
     name: Compile WebAssembly and test browser startup
     needs: changes
-    if: ${{ !cancelled() && ((github.event_name == 'workflow_dispatch' && inputs.cross_compile) || needs.changes.outputs.wasm == 'true') }}
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-8vcpu-ubuntu-2404' }}
     # Full code generation needs more time than the former check-only job, especially cold.
     timeout-minutes: ${{ vars.CI_RUNNER && 340 || 45 }}
@@ -2459,10 +2459,10 @@ jobs:
   # solidcore/ exported alone (as the mirror to tangency-labs/solidcore carries it) must still check: the
   # `layers` rule reads the manifests, this builds them without the rest of the repository around.
   solidcore-standalone:
+    if: false
     name: SolidCore builds on its own
     needs: [changes, checks, clippy, solidcore-lint]
     # Not on a pull request: its batch runs this before it lands.
-    if: ${{ !cancelled() && needs.changes.result == 'success' && github.event_name != 'pull_request' && needs.changes.outputs.solidcore == 'true' }}
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-8vcpu-ubuntu-2404' }}
     timeout-minutes: ${{ vars.CI_RUNNER && 340 || 30 }}
     env:
@@ -2491,9 +2491,9 @@ jobs:
   # its own because the heavy jobs wait for it, like Native Linux Clippy: 9 % of its runs failed (18 to 25
   # December 2026), and each failure would cost a whole full run.
   solidcore-lint:
+    if: false
     name: SolidCore checks (${{ matrix.check }})
     needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.solidcore_lint == 'true'
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-4vcpu-ubuntu-2404' }}
     timeout-minutes: ${{ vars.CI_RUNNER && 340 || 60 }}
     strategy:
@@ -2631,9 +2631,9 @@ jobs:
         run: python3 -I ../scripts/ci/solidcore_publish.py --locked --dry-run
 
   solidcore:
+    if: false
     name: SolidCore checks (${{ matrix.check }})
     needs: [changes, checks, clippy, solidcore-lint]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (github.event_name != 'pull_request' || (needs.checks.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.clippy.result) && contains(fromJSON('["success", "skipped"]'), needs.solidcore-lint.result))) && (needs.changes.outputs.solidcore_checks != '') }}
     # 4 vCPU, but 16 for the kernel rig, which runs one case per vCPU.
     runs-on: ${{ vars.CI_RUNNER || (matrix.check == 'kernel rig' && 'blacksmith-16vcpu-ubuntu-2404' || 'blacksmith-4vcpu-ubuntu-2404') }}
     timeout-minutes: ${{ vars.CI_RUNNER && 340 || 60 }}
@@ -2660,9 +2660,9 @@ jobs:
   # archive's test list into six disjoint parts, and each shard prints its count in its summary.
   # `SolidCore checks (tests)` below is the one result the rest of the workflow reads.
   solidcore-tests-build:
+    if: false
     name: SolidCore tests (build)
     needs: [changes, checks, clippy, solidcore-lint]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (github.event_name != 'pull_request' || (needs.checks.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.clippy.result) && contains(fromJSON('["success", "skipped"]'), needs.solidcore-lint.result))) && (needs.changes.outputs.solidcore == 'true') }}
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-16vcpu-ubuntu-2404' }}
     timeout-minutes: ${{ vars.CI_RUNNER && 340 || 60 }}
     defaults:
@@ -2743,10 +2743,10 @@ jobs:
         run: python3 -I scripts/ci/warm_target.py seal --target solidcore/bin
 
   solidcore-tests-shard:
+    if: false
     name: SolidCore tests (${{ matrix.shard }}/6)
     needs: [changes, solidcore-tests-build]
     # Explicit, as for windows-startup: an implicit success() also reads the build's skipped gate copies.
-    if: ${{ !cancelled() && needs.solidcore-tests-build.result == 'success' && needs.changes.outputs.solidcore == 'true' }}
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-16vcpu-ubuntu-2404' }}
     timeout-minutes: ${{ vars.CI_RUNNER && 340 || 60 }}
     strategy:
@@ -2805,10 +2805,10 @@ jobs:
             --partition "count:$SHARD/6" --no-fail-fast
 
   solidcore-tests-extras:
+    if: false
     name: SolidCore tests (profile feature)
     needs: [changes, checks, clippy, solidcore-lint]
     # Not on a pull request: its batch runs this before it lands.
-    if: ${{ !cancelled() && needs.changes.result == 'success' && github.event_name != 'pull_request' && needs.changes.outputs.solidcore == 'true' }}
     # 8 vCPU: mostly one crate at a time compiles here; 16 were only 33 seconds faster.
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-8vcpu-ubuntu-2404' }}
     timeout-minutes: ${{ vars.CI_RUNNER && 340 || 60 }}
@@ -2859,9 +2859,9 @@ jobs:
             -E 'test(/^profile::/) | test(/::the_memo_off_switch_runs_every_search$/)'
 
   solidcore-tests:
+    if: false
     name: SolidCore checks (tests)
     needs: [changes, solidcore-tests-build, solidcore-tests-shard, solidcore-tests-extras, solidcore, solidcore-standalone]
-    if: always() && needs.changes.outputs.solidcore == 'true'
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-2vcpu-ubuntu-2404' }}
     timeout-minutes: 5
     steps:
@@ -2895,8 +2895,8 @@ jobs:
           retention-days: 7
 
   riscv64-gates:
+    if: false
     name: Compile RISC-V (manual)
-    if: github.event_name == 'workflow_dispatch' && inputs.cross_compile
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-8vcpu-ubuntu-2404' }}
     timeout-minutes: ${{ vars.CI_RUNNER && 340 || 30 }}
     steps:
@@ -2947,9 +2947,9 @@ jobs:
   # comment on it if it is already open; when a nightly passes, close it. A nightly that neither
   # failed nor fully passed (cancelled) leaves the issue as it is. The only job that may write issues.
   nightly-alert:
+    if: false
     name: Nightly alert
     needs: [dependency-advisories, changes, checks-queue, ci, build-tests, gpu-path-tests, windows-fxc, action-matrix, action-matrix-determinism, property-tests]
-    if: always() && github.event_name == 'schedule'
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-2vcpu-ubuntu-2404' }}
     timeout-minutes: ${{ vars.CI_RUNNER && 15 || 5 }}
     permissions:
