@@ -30,6 +30,14 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Add swap space (temporary check branch on a fork only)
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup || true
+        df -h / /mnt || true
+        sudo fallocate -l 20G /swap-extra && sudo chmod 600 /swap-extra && sudo mkswap /swap-extra && sudo swapon /swap-extra || echo "::warning::no extra swap"
+        free -g
     - name: Merge today's main
       id: merge
       if: github.event_name == 'pull_request'
