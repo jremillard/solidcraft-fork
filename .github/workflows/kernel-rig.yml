@@ -90,9 +90,9 @@ jobs:
     name: Select the rig areas
     # Draft pull requests run no CI, as in ci.yml.
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     # The checkout fetches history without file contents (below), so this takes well under a minute.
-    timeout-minutes: 10
+    timeout-minutes: 40
     # actions: read lets a push to main see whether a batch run already tested its commit.
     permissions:
       contents: read
@@ -196,8 +196,8 @@ jobs:
     # Explicit results, not an implicit success(): called from ci.yml, the caller's skipped `needs`
     # (its pull request gate jobs, on a merge group) must not skip the rig.
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.build == 'true' }}
-    runs-on: blacksmith-8vcpu-ubuntu-2404
-    timeout-minutes: 60
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
     # actions: read lets the result-number check download main's recorded results (another run's
     # artifacts); nothing else here uses it.
     permissions:
@@ -397,8 +397,8 @@ jobs:
     name: Kernel rig (${{ matrix.group.name }})
     needs: [plan, build]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && needs.plan.outputs.shards != '[]' }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
-    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -476,7 +476,7 @@ jobs:
     name: kernel-rig
     needs: [plan, build, shard]
     if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     steps:
       # A skipped build or shard counts as passed only when the plan selected none.
       - name: Every selected job passed
